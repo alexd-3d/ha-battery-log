@@ -25,7 +25,7 @@ const I18N = {
     hist_none: "There are no level statistics for this device yet.", hist_error: "Could not load the history: {m}",
     hist_level: "Battery level", hist_low: "Low ({x}%)", hist_warn: "Warning ({x}%)", hist_changed: "Battery changed",
     hist_from: "From {a}, {span}", hist_capped: "Last 2 years ({span})", hist_detail: "hourly points for the last 60 days, daily before",
-    stat_all_title: "Show all devices", stat_low_title: "Show only low batteries", stat_confirm_title: "Show only devices to confirm", buy_title: "Show low batteries of type {t}",
+    stat_all_title: "Show all devices", stat_low_title: "Show only low batteries", stat_confirm_title: "Show only devices to confirm", buy_title: "Show low batteries of type {t}", stat_offline: " offline", stat_offline_title: "Show only devices that are offline", last_known: "last known {v} %",
     cand_title: "Possible past replacements ({n})", cand_hint: "Found in the battery history. Add the ones that are right.",
     cand_add: "Add", cand_dismiss: "Dismiss", cand_dismiss_all: "Dismiss all", cand_levels: "{a}% to {b}%",
     cand_high: "likely", cand_medium: "uncertain", cand_gap: "after {n} days without data", pill_offline: "offline", type_ph: "— type —", none_opt: "— not set —", add_type_opt: "＋ Add new type…",
@@ -61,7 +61,7 @@ const I18N = {
     hist_none: "Для цього пристрою ще немає статистики рівня.", hist_error: "Не вдалося завантажити історію: {m}",
     hist_level: "Рівень заряду", hist_low: "Низький ({x}%)", hist_warn: "Попередження ({x}%)", hist_changed: "Заміна батареї",
     hist_from: "Від {a}, {span}", hist_capped: "Останні 2 роки ({span})", hist_detail: "щогодини за останні 60 днів, раніше щодня",
-    stat_all_title: "Показати всі пристрої", stat_low_title: "Показати лише розряджені", stat_confirm_title: "Показати лише ті, що чекають підтвердження", buy_title: "Показати розряджені типу {t}",
+    stat_all_title: "Показати всі пристрої", stat_low_title: "Показати лише розряджені", stat_confirm_title: "Показати лише ті, що чекають підтвердження", buy_title: "Показати розряджені типу {t}", stat_offline: " не в мережі", stat_offline_title: "Показати лише пристрої не в мережі", last_known: "останній відомий {v} %",
     cand_title: "Можливі минулі заміни ({n})", cand_hint: "Знайдено в історії рівня батареї. Додайте ті, що правильні.",
     cand_add: "Додати", cand_dismiss: "Відхилити", cand_dismiss_all: "Відхилити всі", cand_levels: "{a}% до {b}%",
     cand_high: "ймовірно", cand_medium: "невпевнено", cand_gap: "після {n} дн. без даних", pill_offline: "не в мережі", type_ph: "— тип —", none_opt: "— не вказано —", add_type_opt: "＋ Додати новий тип…",
@@ -145,6 +145,16 @@ td select { min-width:130px; height:38px; }
 .pill.mid { background:var(--warning-color, #ffa600); color:#000; }
 .pill.ok { background:var(--success-color, #43a047); color:#fff; }
 .pill.off { opacity:.7; }
+.pill.offline { background:var(--error-color, #db4437); color:#fff; }
+.offwrap .sub { margin-top:2px; white-space:nowrap; }
+.dev-top .offwrap { text-align:right; }
+.nm { display:flex; gap:10px; align-items:stretch; min-width:0; }
+.nmtxt { min-width:0; }
+.stripe { width:4px; flex:none; border-radius:2px; background:var(--disabled-text-color, #8a8a8a); }
+.stripe.low { background:var(--error-color, #db4437); }
+.stripe.mid { background:var(--warning-color, #ffa600); }
+.stripe.ok { background:var(--success-color, #43a047); }
+tr.offline td, .dev.offline { background:color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
 .pill.flag { border-color:var(--error-color, #db4437); }
 button.pill { font:inherit; font-size:13px; line-height:15px; cursor:pointer; }
 button.pill:hover { filter:brightness(1.12); }
@@ -248,6 +258,68 @@ const SORTS = [
   ["type", "sort_type"],
 ];
 
+// Dates and times follow the user's Home Assistant profile exactly as the frontend does it
+// (src/common/datetime: format_date.ts, format_time.ts, use_am_pm.ts, resolve-time-zone.ts).
+const CUSTOM_DATE_PARTS = /YYYY|YY|MM|M|DD|D|[-/. ]/g;
+const CUSTOM_DATE_TOKENS = { YYYY: "year/numeric", YY: "year/2-digit", MM: "month/2-digit", M: "month/numeric", DD: "day/2-digit", D: "day/numeric" };
+
+/** "DD.MM.YYYY" style pattern split into tokens and separators; null when it is not valid. */
+function parseCustomDate(format) {
+  const parts = String(format || "").match(CUSTOM_DATE_PARTS);
+  if (!parts || parts.join("") !== format) return null;
+  const fields = parts.filter((x) => x in CUSTOM_DATE_TOKENS).map((x) => CUSTOM_DATE_TOKENS[x].split("/")[0]);
+  return fields.length === 3 && new Set(fields).size === 3 ? parts : null;
+}
+
+/** The zone of the profile: the browser's ("local", the default) or the server's. */
+function profileTimeZone(locale, config) {
+  return locale?.time_zone === "server" && config?.time_zone ? config.time_zone : undefined;
+}
+
+/** Numeric date like Home Assistant shows it; `shortYear` gives a two-digit year (chart axis). */
+function formatNumericDate(date, locale, config, shortYear = false) {
+  const loc = locale || {};
+  const language = loc.language || undefined;
+  const timeZone = profileTimeZone(loc, config);
+  const mode = loc.date_format;
+  if (mode === "custom") {
+    const parts = parseCustomDate(loc.date_format_custom);
+    if (parts) {
+      return parts
+        .map((x) => {
+          if (!(x in CUSTOM_DATE_TOKENS)) return x;
+          let [field, style] = CUSTOM_DATE_TOKENS[x].split("/");
+          if (shortYear && field === "year") style = "2-digit";
+          return new Intl.DateTimeFormat(language, { [field]: style, timeZone }).formatToParts(date).find((p) => p.type === field)?.value;
+        })
+        .join("");
+    }
+  }
+  const narrow = shortYear ? "2-digit" : "numeric";
+  const formatter = new Intl.DateTimeFormat(mode === "system" ? undefined : language, { year: narrow, month: shortYear ? "2-digit" : "numeric", day: shortYear ? "2-digit" : "numeric", timeZone });
+  if (!["DMY", "MDY", "YMD"].includes(mode)) return formatter.format(date);
+  const parts = formatter.formatToParts(date);
+  const get = (type) => parts.find((x) => x.type === type)?.value;
+  const literal = get("literal");
+  const last = parts[parts.length - 1];
+  const tail = last?.type === "literal" ? last.value : "";
+  const [day, month, year] = [get("day"), get("month"), get("year")];
+  return { DMY: `${day}${literal}${month}${literal}${year}${tail}`, MDY: `${month}${literal}${day}${literal}${year}${tail}`, YMD: `${year}${literal}${month}${literal}${day}${tail}` }[mode];
+}
+
+/** 12 or 24 hours: an explicit choice wins, otherwise what the language (or the device) uses. */
+function usesAmPm(locale) {
+  const mode = locale?.time_format;
+  if (mode === "am_pm") return true;
+  if (mode === "twenty_four") return false;
+  const language = mode === "system" ? undefined : locale?.language || undefined;
+  return !!new Intl.DateTimeFormat(language, { hour: "numeric" }).resolvedOptions().hour12;
+}
+
+function formatClock(date, locale, config) {
+  return new Intl.DateTimeFormat(locale?.language || undefined, { hour: "numeric", minute: "2-digit", hourCycle: usesAmPm(locale) ? "h12" : "h23", timeZone: profileTimeZone(locale, config) }).format(date);
+}
+
 class BatteryLogPanel extends HTMLElement {
   constructor() {
     super();
@@ -270,7 +342,31 @@ class BatteryLogPanel extends HTMLElement {
       this._renderStatic();
       if (this._data) this._renderAll();
     }
+    if (first) this._loadSort();
     if (first && this.isConnected) this._subscribe();
+  }
+
+  /** The last sort is kept in this browser, separately for each Home Assistant user. */
+  _sortStoreKey() {
+    return `battery_log.sort.${this._hass?.user?.id || "default"}`;
+  }
+
+  _loadSort() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this._sortStoreKey()) || "null");
+      const keys = new Set([...SORTS.map(([k]) => k), ...COLUMNS.map((c) => c.key).filter(Boolean)]);
+      if (saved && keys.has(saved.key) && (saved.dir === 1 || saved.dir === -1)) this._sort = { key: saved.key, dir: saved.dir };
+    } catch (_) {
+      /* storage blocked or damaged: keep the default */
+    }
+  }
+
+  _saveSort() {
+    try {
+      localStorage.setItem(this._sortStoreKey(), JSON.stringify(this._sort));
+    } catch (_) {
+      /* storage blocked: the sort just is not remembered */
+    }
   }
 
   /** UI language: the user's HA language when we ship it, otherwise English. */
@@ -456,6 +552,7 @@ class BatteryLogPanel extends HTMLElement {
 
   _setSort(key, toggle = false) {
     this._sort = toggle ? { key, dir: -this._sort.dir } : { key, dir: key === this._sort.key ? this._sort.dir : 1 };
+    this._saveSort();
     this._renderTable();
   }
 
@@ -482,7 +579,7 @@ class BatteryLogPanel extends HTMLElement {
       if (d.ignored) return false;
       if (f.type === this._t("not_set_filter") ? d.type : f.type && d.type !== f.type) return false;
       if (f.area && d.area !== f.area) return false;
-      if (f.status === "low" && !d.low) return false;
+      if (f.status === "low" && !d.needs_battery) return false;
       if (f.status === "suspected" && !d.suspected) return false;
       if (f.status === "unavailable" && !d.unavailable) return false;
       if (f.status === "never" && d.changes) return false;
@@ -513,7 +610,8 @@ class BatteryLogPanel extends HTMLElement {
     if (!this._data) return;
     this._renderCandidates();
     const all = this._data.devices.filter((d) => !d.ignored);
-    const low = all.filter((d) => d.low);
+    const low = all.filter((d) => d.needs_battery);
+    const offline = all.filter((d) => d.unavailable).length;
     const suspected = all.filter((d) => d.suspected).length;
     const buy = {};
     low.forEach((d) => {
@@ -527,6 +625,7 @@ class BatteryLogPanel extends HTMLElement {
       ...[
         stat(all.length, this._t("stat_devices"), !filtersOn, this._t("stat_all_title"), () => this._clearFilters()),
         stat(low.length, this._t("stat_low"), f.status === "low", this._t("stat_low_title"), () => this._toggleStatus("low")),
+        offline || f.status === "unavailable" ? stat(offline, this._t("stat_offline"), f.status === "unavailable", this._t("stat_offline_title"), () => this._toggleStatus("unavailable")) : null,
         suspected || f.status === "suspected" ? stat(suspected, this._t("stat_confirm"), f.status === "suspected", this._t("stat_confirm_title"), () => this._toggleStatus("suspected")) : null,
       ].filter(Boolean)
     );
@@ -770,29 +869,20 @@ class BatteryLogPanel extends HTMLElement {
     );
   }
 
-  /** Date/time in the device's own format; an explicit HA profile choice (DMY/MDY/YMD, 12/24 h) wins. */
+  /** Date (and time) as set in the user's Home Assistant profile. */
   _fmtDate(iso, withTime = false) {
-    const loc = this._hass?.locale || {};
-    const system = navigator.languages?.[0] || navigator.language || undefined;
-    const dateLocale = { DMY: "en-GB", MDY: "en-US", YMD: "sv-SE" }[loc.date_format] || system;
     const d = new Date(iso);
-    const date = new Intl.DateTimeFormat(dateLocale, { day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
+    const date = formatNumericDate(d, this._hass?.locale, this._hass?.config);
     return withTime ? `${date}, ${this._fmtTime(iso)}` : date;
   }
 
-  /** Numeric date with a two-digit year; the order follows the Home Assistant profile (DMY gives DD.MM.YY). */
+  /** Numeric date with a two-digit year for the chart axis, in the profile's order and separators. */
   _fmtShort(seconds) {
-    const loc = this._hass?.locale || {};
-    const system = navigator.languages?.[0] || navigator.language || undefined;
-    const dateLocale = { DMY: "de-DE", MDY: "en-US", YMD: "sv-SE" }[loc.date_format] || system;
-    return new Intl.DateTimeFormat(dateLocale, { day: "2-digit", month: "2-digit", year: "2-digit" }).format(new Date(seconds * 1000));
+    return formatNumericDate(new Date(seconds * 1000), this._hass?.locale, this._hass?.config, true);
   }
 
   _fmtTime(iso) {
-    const loc = this._hass?.locale || {};
-    const system = navigator.languages?.[0] || navigator.language || undefined;
-    const hour12 = loc.time_format === "am_pm" ? true : loc.time_format === "twenty_four" ? false : undefined;
-    return new Intl.DateTimeFormat(system, { hour: "2-digit", minute: "2-digit", hour12 }).format(new Date(iso));
+    return formatClock(new Date(iso), this._hass?.locale, this._hass?.config);
   }
 
   _daysAgo(iso) {
@@ -818,7 +908,11 @@ class BatteryLogPanel extends HTMLElement {
       return clickable ? h("button", { class: cls, type: "button", title, onclick: () => this._openLevelHistory(d) }, text) : h("span", { class: cls, title }, text);
     }
     if (d.low) return h("span", { class: "pill low" }, this._t("pill_low"));
-    return h("span", { class: "pill off" }, d.unavailable ? this._t("pill_offline") : "—");
+    if (d.unavailable) {
+      const last = d.last_level === null || d.last_level === undefined ? null : this._t("last_known", { v: Math.round(d.last_level) });
+      return h("div", { class: "offwrap" }, h("span", { class: "pill offline" }, this._t("pill_offline")), last ? h("div", { class: "sub" }, last) : null);
+    }
+    return h("span", { class: "pill off" }, "—");
   }
 
   _typeSelect(d) {
@@ -833,6 +927,20 @@ class BatteryLogPanel extends HTMLElement {
 
   _autoHint(d) {
     return d.type_auto ? h("div", { class: "sub" }, this._t("auto_filled")) : null;
+  }
+
+  /** Colour of the status stripe: by level; offline devices by the last level they reported. */
+  _tone(d) {
+    const lowAt = this._data?.low_threshold ?? 20;
+    const warnAt = this._data?.warn_threshold ?? 50;
+    if (d.needs_battery) return "low";
+    if (d.unavailable || d.level === null || d.level === undefined) return "off";
+    return d.level <= lowAt ? "low" : d.level <= warnAt ? "mid" : "ok";
+  }
+
+  /** The device name with a narrow stripe in front of it (same colours as the level pill). */
+  _nameBlock(d, ...lines) {
+    return h("div", { class: "nm" }, h("span", { class: `stripe ${this._tone(d)}`, "aria-hidden": "true" }), h("div", { class: "nmtxt" }, ...lines));
   }
 
   _subline(d) {
@@ -861,8 +969,8 @@ class BatteryLogPanel extends HTMLElement {
     const open = this._expanded.has(d.device_id);
     const tr = h(
       "tr",
-      { class: `${open && d.history.length ? "open" : ""}${d.changes ? " clk" : ""}`.trim(), onclick: (e) => this._rowClick(e, d) },
-      h("td", {}, h("div", { class: "name" }, d.name, d.suspected ? h("button", { class: "warnbtn small", title: this._t("confirm_title"), onclick: () => this._openChange(d) }, this._t("replaced_q")) : null), h("div", { class: "sub" }, this._subline(d))),
+      { class: `${open && d.history.length ? "open" : ""}${d.changes ? " clk" : ""}${d.unavailable ? " offline" : ""}`.trim(), onclick: (e) => this._rowClick(e, d) },
+      h("td", {}, this._nameBlock(d, h("div", { class: "name" }, d.name, d.suspected ? h("button", { class: "warnbtn small", title: this._t("confirm_title"), onclick: () => this._openChange(d) }, this._t("replaced_q")) : null), h("div", { class: "sub" }, this._subline(d)))),
       h("td", {}, this._typeSelect(d), this._autoHint(d)),
       h("td", {}, this._levelPill(d)),
       h("td", {}, d.last_changed ? [this._fmtDate(d.last_changed), h("div", { class: "sub" }, this._daysAgo(d.last_changed))] : h("span", { class: "muted" }, this._t("never"))),
@@ -882,8 +990,8 @@ class BatteryLogPanel extends HTMLElement {
     const stats = [d.changes ? this._plural("changes_n", d.changes) : this._t("no_changes"), this._avg(d) ? this._t("avg", { v: this._avg(d) }) : null].filter(Boolean).join(" · ");
     return h(
       "div",
-      { class: ["dev", open && d.history.length ? "open" : "", d.changes ? "clk" : ""].filter(Boolean).join(" "), onclick: (e) => this._rowClick(e, d) },
-      h("div", { class: "dev-top" }, h("div", {}, h("div", { class: "name" }, d.name), h("div", { class: "sub" }, this._subline(d))), this._levelPill(d)),
+      { class: ["dev", open && d.history.length ? "open" : "", d.changes ? "clk" : "", d.unavailable ? "offline" : ""].filter(Boolean).join(" "), onclick: (e) => this._rowClick(e, d) },
+      h("div", { class: "dev-top" }, this._nameBlock(d, h("div", { class: "name" }, d.name), h("div", { class: "sub" }, this._subline(d))), this._levelPill(d)),
       d.suspected ? h("button", { class: "warnbtn", onclick: () => this._openChange(d) }, this._t("replaced_tap")) : null,
       h("div", { class: "dev-mid" }, h("div", {}, this._typeSelect(d), this._autoHint(d)), d.last_changed ? h("div", {}, h("div", {}, this._fmtDate(d.last_changed)), h("div", { class: "sub" }, this._daysAgo(d.last_changed))) : h("div", { class: "muted" }, this._t("never_changed"))),
       h(

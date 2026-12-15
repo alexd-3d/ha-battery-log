@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -19,13 +20,16 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_AUTO_DETECT,
     CONF_AUTOFILL_TYPES,
     CONF_LOW_THRESHOLD,
     CONF_REPLACEMENT_JUMP,
     CONF_WARN_THRESHOLD,
+    DEFAULT_AUTO_DETECT,
     DEFAULT_AUTOFILL_TYPES,
     DEFAULT_LOW_THRESHOLD,
     DEFAULT_REPLACEMENT_JUMP,
@@ -35,6 +39,7 @@ from .const import (
     EVENT_REPLACEMENT_SUSPECTED,
     MAX_NOTE_LENGTH,
     MAX_TYPE_LENGTH,
+    SIGNAL_PANEL,
     SIGNAL_TYPES_CHANGED,
     SOURCE_DETECT,
     SOURCE_IMPORT,
@@ -48,11 +53,13 @@ from .logic import (
     hint_allowed,
     hint_returned,
     last_changed,
+    needs_battery,
     parse_iso,
     plan_import,
     plan_type_autofill,
     SNOOZE_SECONDS,
     sorted_history,
+    summarize,
     to_float,
     update_peak,
 )
@@ -105,6 +112,10 @@ class BatteryLogManager:
         return bool(self.entry.options.get(CONF_AUTOFILL_TYPES, DEFAULT_AUTOFILL_TYPES))
 
     @property
+    def auto_detect(self) -> bool:
+        return bool(self.entry.options.get(CONF_AUTO_DETECT, DEFAULT_AUTO_DETECT))
+
+    @property
     def warn_threshold(self) -> int:
         return int(self.entry.options.get(CONF_WARN_THRESHOLD, DEFAULT_WARN_THRESHOLD))
 
@@ -120,6 +131,9 @@ class BatteryLogManager:
         self._scan()
         self._autofill_types()
         self._start_watching()
+        self._remember_levels()
+        self.entry.async_on_unload(async_at_started(self.hass, self._started))
+        self._schedule_push()  # a panel that was open before a reload gets the new data
         self._unsubs.append(
             async_track_time_interval(self.hass, self._periodic_check, timedelta(minutes=30))
         )
@@ -129,6 +143,80 @@ class BatteryLogManager:
         self._unsubs.append(
             self.hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self._registry_event)
         )
+
+    @callback
+    def _started(self, _hass: HomeAssistant) -> None:
+        """Home Assistant is up: fill what only the recorder knows, run the first detection."""
+        self.entry.async_create_background_task(self.hass, self._async_after_start(), "battery_log_after_start")
+
+    async def _async_after_start(self) -> None:
+        await self._async_fill_last_levels()
+        if self.auto_detect and not self.store.meta.get("history_scan_done") and not self.store.meta.get("auto_detect_tried"):
+            await self._async_first_detection()
+
+    async def _async_first_detection(self) -> None:
+        """One automatic run of the past-replacement detection, right after the first setup."""
+        from .detector import async_detect_history, format_errors
+
+        self.store.meta["auto_detect_tried"] = True
+        self.store.async_schedule_save()
+        result = await async_detect_history(self)
+        uk = self.hass.config.language == "uk"
+        if uk:
+            title = "Журнал батарей: знайдено минулі заміни"
+            body = (
+                f"Перевірено пристроїв: {result['checked']}. Додано заміни: {result['added']}, "
+                f"перші дати появи: {result['first_seen']}, чекають вашого рішення: {result['review']}. "
+                "Результат дивіться в панелі «Журнал батарей». Автоматичний запуск можна вимкнути в налаштуваннях інтеграції."
+            )
+        else:
+            title = "Battery Log: past replacements found"
+            body = (
+                f"Devices checked: {result['checked']}. Replacements added: {result['added']}, "
+                f"first-seen dates: {result['first_seen']}, waiting for your decision: {result['review']}. "
+                "See the Battery Log panel. You can switch the automatic run off in the integration settings."
+            )
+        if result["errors"]:
+            body += "\n\n" + format_errors(result["errors"])
+        persistent_notification.async_create(self.hass, body, title=title, notification_id=f"{DOMAIN}_first_detection")
+
+    @callback
+    def _remember_levels(self) -> None:
+        """Keep the last numeric level of every tracked device (an offline sensor has none)."""
+        now = dt_util.utcnow().timestamp()
+        for device_id in self.active_ids:
+            source = self.scanned.get(device_id)
+            state = self.hass.states.get(source.level_entity) if source and source.level_entity else None
+            level = to_float(state.state) if state else None
+            if level is not None:
+                self._set_last_level(device_id, level, now)
+
+    @callback
+    def _set_last_level(self, device_id: str, level: float, now: float) -> None:
+        record = self.store.device(device_id)
+        if record.get("last_level") != level:
+            record["last_level"] = level
+            record["last_level_at"] = now
+            self.store.async_schedule_save()
+
+    async def _async_fill_last_levels(self) -> None:
+        """Offline since before the restart: take the last level from the long-term statistics."""
+        from .detector import read_last_level
+
+        now = dt_util.utcnow().timestamp()
+        for device_id in self.active_ids:
+            record = self.store.device(device_id)
+            source = self.scanned.get(device_id)
+            if record.get("last_level") is not None or not source or not source.level_entity:
+                continue
+            try:
+                level = await read_last_level(self.hass, source.level_entity, now)
+            except Exception as exc:  # noqa: BLE001 - the panel works without it
+                _LOGGER.warning("Reading the last level of %s failed: %r", source.level_entity, exc)
+                continue
+            if level is not None and record.get("last_level") is None:
+                self._set_last_level(device_id, level, now)
+                self._notify_device(device_id)
 
     @callback
     def async_stop(self) -> None:
@@ -265,6 +353,7 @@ class BatteryLogManager:
             previous, current = to_float(old.state), to_float(new.state)
             triggered = detect_level_jump(previous, current, self.replacement_jump)
             if current is not None:
+                self._set_last_level(device_id, current, now)
                 old_peak = record.get("peak")
                 record["peak"], peak_before = update_peak(old_peak, current, now)
                 if record["peak"] is not old_peak:
@@ -339,7 +428,7 @@ class BatteryLogManager:
 
     @callback
     def _schedule_push(self) -> None:
-        if self._push_cancel is None and self._listeners:
+        if self._push_cancel is None:
             self._push_cancel = async_call_later(self.hass, PUSH_DELAY, self._push)
 
     @callback
@@ -347,6 +436,7 @@ class BatteryLogManager:
         self._push_cancel = None
         for listener in list(self._listeners):
             listener()
+        async_dispatcher_send(self.hass, SIGNAL_PANEL)
 
     @callback
     def _notify_device(self, device_id: str) -> None:
@@ -671,6 +761,7 @@ class BatteryLogManager:
                 continue
             record = self.store.get_device(device_id) or {}
             level, low, unavailable = self._level(source)
+            last_level = level if level is not None else record.get("last_level")
             area = area_reg.async_get_area(device.area_id) if device.area_id else None
             history = sorted_history(record.get("history", []))
             devices.append(
@@ -683,6 +774,8 @@ class BatteryLogManager:
                     "level": level,
                     "low": low,
                     "unavailable": unavailable,
+                    "last_level": last_level,
+                    "needs_battery": needs_battery(level, low, unavailable, last_level, self.low_threshold),
                     "type": record.get("type"),
                     "type_auto": bool(record.get("type_auto")),
                     "ignored": bool(record.get("ignored")),
@@ -713,6 +806,10 @@ class BatteryLogManager:
             "candidates": sorted(candidates, key=lambda c: (c["name"].casefold(), c["at"])),
             "devices": devices,
         }
+
+    def summary(self) -> dict[str, Any]:
+        """Counts for the summary sensors (tracked devices only)."""
+        return summarize(self.snapshot()["devices"])
 
     def _level(self, source: DeviceSource) -> tuple[float | None, bool | None, bool]:
         """Return (level %, is_low, unavailable) from the source entities."""

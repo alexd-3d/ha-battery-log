@@ -2,7 +2,12 @@
   "entity": {
     "select": {"battery_type": {"default": "mdi:battery-unknown"}},
     "button": {"battery_changed": {"default": "mdi:battery-sync"}},
-    "sensor": {"battery_last_changed": {"default": "mdi:battery-clock"}}
+    "sensor": {
+      "battery_last_changed": {"default": "mdi:battery-clock"},
+      "summary_low": {"default": "mdi:battery-alert"},
+      "summary_offline": {"default": "mdi:lan-disconnect"},
+      "summary_to_confirm": {"default": "mdi:battery-sync"}
+    }
   },
   "services": {
     "change": {"service": "mdi:battery-sync"},

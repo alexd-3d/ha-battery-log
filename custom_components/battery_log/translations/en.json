@@ -30,6 +30,7 @@
           "low_threshold": "Low level (red)",
           "warn_threshold": "Warning level (yellow)",
           "autofill_types": "Auto-fill battery type for the same model",
+          "auto_detect_history": "Find past replacements once after the first setup",
           "replacement_jump": "Possible replacement: level rise"
         },
         "data_description": {
@@ -37,6 +38,7 @@
           "low_threshold": "Devices at or below this level are marked Low (red) and counted in the shopping summary.",
           "warn_threshold": "Levels above Low and up to this value are yellow, higher is green. Must be above the Low level.",
           "autofill_types": "When a device has no type and other devices of the same manufacturer and model share one, that type is filled in (also for newly found devices). A type you clear yourself is left empty.",
+          "auto_detect_history": "Runs the past-replacement detection one time, shortly after Home Assistant starts, if it has never been run. Nothing is overwritten, and the result is shown as a notification.",
           "replacement_jump": "A rise of at least this many percentage points suggests the battery was replaced, and asks you to confirm."
         }
       },
@@ -89,6 +91,15 @@
     "sensor": {
       "battery_last_changed": {
         "name": "Battery last changed"
+      },
+      "summary_low": {
+        "name": "Batteries to replace"
+      },
+      "summary_offline": {
+        "name": "Offline battery devices"
+      },
+      "summary_to_confirm": {
+        "name": "Replacements to confirm"
       }
     }
   },

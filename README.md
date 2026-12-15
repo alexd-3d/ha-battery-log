@@ -28,13 +28,18 @@ devices by itself.
   <img src="images/tracked-devices.png" width="250" alt="Tracked and ignored devices">
 </p>
 
+<p>
+  <img src="images/mobile-offline.png" width="250" alt="Offline devices: grey card, red offline badge and the last known level">
+  <img src="images/chart-popup.png" width="250" alt="Battery level over time with the replacements marked">
+</p>
+
 ![Table on a wide screen](images/desktop-table.png)
 
 <sub>Screenshots use invented demo devices and are in English. The panel and the
 integration are also available in Ukrainian and follow your Home Assistant
 language. From left to right: sorting by level, history with intervals, newly
 found devices (no type and no entries yet), confirming a possible replacement,
-the tracked and ignored devices screen.</sub>
+the tracked and ignored devices screen, the offline devices, the level history.</sub>
 
 ## Features
 
@@ -52,6 +57,12 @@ the tracked and ignored devices screen.</sub>
   average battery life. The numbers above the table are shortcuts: click **low**,
   **to confirm** or a type under **To buy** to filter, and click a row to open its
   replacement list. On a phone it turns into a card list with icon buttons.
+- **Offline devices are hard to miss.** A device that reports no level is drawn as a lighter grey
+  card with a red **offline** badge and its **last known level**; the header counts them
+  (**2 offline**, click to filter). A device that went offline with a low last known level still
+  counts as low and is in the **To buy** list, so a dead battery does not drop out of the summary.
+- **Status stripe.** A narrow bar in the colour of the level (red, yellow, green, grey when offline)
+  stands next to the device name, on the phone and on a wide screen.
 - **Level history.** Click a level badge to see the battery level over time, from the
   first recorded value and at most the last 2 years (hourly points for the last 60 days,
   daily before), with your low and warning levels and the replacements marked. It uses the
@@ -84,8 +95,8 @@ the tracked and ignored devices screen.</sub>
 - **Automation friendly.** Services and events (see below).
 - **Local only.** Data lives in `.storage/battery_log`; the integration makes
   no network requests.
-- **English and Ukrainian**, for the integration and the panel. Dates and times
-  follow your device's format.
+- **English and Ukrainian**, for the integration and the panel. Dates and times use the date
+  and time format, and the time zone, of your Home Assistant profile.
 
 ## Install
 
@@ -125,6 +136,7 @@ Wi-Fi, ...) should work, but only Zigbee2MQTT has been checked.
   itself reports a low battery although its level is above the low level.
 - Click the numbers above the table to filter: **low**, **to confirm**, or a type under
   **To buy**. Click again to clear; the first number clears all filters.
+- The sort you choose is remembered in this browser and restored on the next visit.
 - The "tune" icon in the header opens **Tracked devices**.
 - The battery type can also be set from the device page or in automations.
 
@@ -138,6 +150,7 @@ Settings, Devices & services, Battery Log, **Configure**:
 | Low level (red) | 20% | At or below: red, counted in "to buy". A device that reports low by itself while above this level keeps its colour, gets a red border and is counted too. |
 | Warning level (yellow) | 50% | Above low and up to this value: yellow, higher is green. |
 | Auto-fill battery type for the same model | on | Fill the type from devices of the same manufacturer and model (also for new devices). |
+| Find past replacements once after the first setup | on | Runs the past-replacement detection one time, shortly after Home Assistant starts, when it has never been run. Nothing is overwritten and a notification shows the result. Switch it off to keep control; you can still start it from **Configure**. |
 | Possible replacement: level rise | 25 | A rise of at least this many points raises the "Replaced?" hint. |
 
 Changing options reloads the integration; refresh an already open panel.
@@ -151,6 +164,39 @@ For every tracked device:
 | `select` Battery type | Options come from the shared type list. |
 | `button` Battery changed | Logs a change right now. Use the panel for notes or another date. |
 | `sensor` Battery last changed | Timestamp. Attributes: `changes_count`, `average_lifetime_days`, `battery_type`, `last_note`, `replacement_suspected`, `recent_changes`. |
+
+Three summary sensors belong to the **Battery Log** service device (diagnostic, not recorded
+attributes). The state is a number, so a dashboard can show a block only when it is above zero.
+
+| Entity | State | Attributes |
+|---|---|---|
+| `sensor.battery_log_batteries_to_replace` | Tracked devices that need a battery: low, or offline with a low last known level | `devices` (names), `buy` (battery type to count) |
+| `sensor.battery_log_offline_battery_devices` | Tracked devices that report no level | `devices` |
+| `sensor.battery_log_replacements_to_confirm` | Devices with a "Replaced?" hint | `devices` |
+
+Dashboard example: a block that appears only when something needs a battery. Adjust the entity
+ids if yours differ (Settings, Devices & services, Battery Log, Entities).
+
+```yaml
+type: conditional
+conditions:
+  - condition: numeric_state
+    entity: sensor.battery_log_batteries_to_replace
+    above: 0
+card:
+  type: markdown
+  title: Batteries to replace
+  content: >-
+    {% set e = 'sensor.battery_log_batteries_to_replace' %}
+    {% for name in state_attr(e, 'devices') %}
+    - {{ name }}
+    {% endfor %}
+
+    To buy: {% for type, n in state_attr(e, 'buy').items() %}{{ type }} ×{{ n }}  {% endfor %}
+```
+
+Use the same `conditional` card with a `tile` card (icon `mdi:battery-alert`) for a compact badge,
+or use the sensors as the trigger of an automation.
 
 ## Services
 
@@ -241,7 +287,7 @@ A yellow question mark means "partly, or the pages I read did not say". It does 
 | | **Battery Log** | [Battery Notes](https://github.com/andrew-codechimp/HA-Battery-Notes) | [Device Sentinel](https://github.com/TheThinkingHome/device_sentinel) | [BatteryBrain](https://github.com/larsbaum/battery_brain) | [Battery Status Manager](https://github.com/OleSint/ha-battery-status-manager) |
 |---|---|---|---|---|---|
 | **Purpose** | <sub>Battery type and replacement log</sub> | <sub>Battery type, last replaced, low and not-reported tracking</sub> | <sub>Frozen devices, battery and signal health</sub> | <sub>Learns discharge behaviour per device</sub> | <sub>Low-battery and fast-drain notifications</sub> |
-| **Version (latest release)** | <sub>0.6.2</sub> | <sub>3.8.1 (3.9.0 pre-release)</sub> | <sub>0.30.5 (pre-release)</sub> | <sub>1.0.2</sub> | <sub>1.2.0</sub> |
+| **Version (latest release)** | <sub>0.7.0</sub> | <sub>3.8.1 (3.9.0 pre-release)</sub> | <sub>0.30.5 (pre-release)</sub> | <sub>1.0.2</sub> | <sub>1.2.0</sub> |
 | **Last updated (latest release)** | <sub>24 Nov 2026</sub> | <sub>30 Oct 2026 (pre-release 14 Nov)</sub> | <sub>23 Nov 2026 (pre-release)</sub> | <sub>12 Nov 2026</sub> | <sub>7 Oct 2026</sub> |
 | **Finds devices on its own** | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-yes.svg" width="18" height="18" alt="yes"><br><sub>From the registries, no per-device step</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-maybe.svg" width="18" height="18" alt="partly or not documented"><br><sub>Library match, then each device is added from a discovery card or manually</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-yes.svg" width="18" height="18" alt="yes"><br><sub>Learns devices automatically</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-yes.svg" width="18" height="18" alt="yes"><br><sub>Automatic</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-yes.svg" width="18" height="18" alt="yes"><br><sub>All battery entities, scope chosen in setup</sub> |
 | **Battery type** | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-yes.svg" width="18" height="18" alt="yes"><br><sub>Your own list, 9 predefined</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-yes.svg" width="18" height="18" alt="yes"><br><sub>Community library plus manual entry</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-maybe.svg" width="18" height="18" alt="partly or not documented"><br><sub>Not documented</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-maybe.svg" width="18" height="18" alt="partly or not documented"><br><sub>Not documented</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-no.svg" width="18" height="18" alt="no"> |
@@ -296,6 +342,10 @@ They can be combined: Battery Log only needs a battery sensor from any integrati
   anything seen in the last 14 days, a device is only watched for hints after its first
   3 days, and **Not replaced** silences that device for 14 days.
 - A device without any battery sensor in Home Assistant is not discovered.
+- The date field inside the **Change battery** dialog is the browser's own date and time input,
+  so its display follows the browser's language, not the Home Assistant profile.
+- A device that is offline for a short time is shown as offline at once. Its last known level is kept,
+  so it still counts as low when that level was low.
 - Removing the integration leaves `.storage/battery_log` in place so your
   history survives a reinstall. Delete the file if you want it gone.
 

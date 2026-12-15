@@ -11,8 +11,9 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .const import DOMAIN, MAX_NOTE_LENGTH, MAX_TYPE_LENGTH, SOURCE_PANEL
+from .const import DOMAIN, MAX_NOTE_LENGTH, MAX_TYPE_LENGTH, SIGNAL_PANEL, SOURCE_PANEL
 from .manager import BatteryLogManager
 
 
@@ -165,8 +166,13 @@ def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection
 
     @callback
     def forward() -> None:
-        connection.send_message(websocket_api.event_message(msg["id"], manager.snapshot()))
+        # the manager is looked up again each time: it is a new one after the options reload
+        try:
+            current = _manager(hass)
+        except Exception:  # noqa: BLE001 - mid-reload there is none for a moment
+            return
+        connection.send_message(websocket_api.event_message(msg["id"], current.snapshot()))
 
-    connection.subscriptions[msg["id"]] = manager.async_add_listener(forward)
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_PANEL, forward)
     connection.send_result(msg["id"])
     forward()

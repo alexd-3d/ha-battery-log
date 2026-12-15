@@ -357,3 +357,40 @@ def merge_history(old_daily: list[tuple[float, float]], recent_hourly: list[tupl
     points = [(t, v) for t, v in old_daily if t < split] + list(recent_hourly)
     points.sort()
     return [[int(t), round(v, 1)] for t, v in points]
+
+
+# ---------------------------------------------------------------- offline devices and summary
+
+
+def needs_battery(
+    level: float | None,
+    low: bool | None,
+    unavailable: bool,
+    last_level: float | None,
+    low_threshold: float,
+) -> bool:
+    """A battery to buy: low now, or offline while the last known level was low.
+
+    An offline sensor has no level; waiting for it to come back would hide a dead battery.
+    """
+    if not unavailable:
+        return bool(low)
+    return last_level is not None and last_level <= low_threshold
+
+
+def summarize(devices: list[dict[str, Any]]) -> dict[str, Any]:
+    """Counts for the summary sensors from tracked (not ignored) devices of the panel snapshot."""
+    tracked = [d for d in devices if not d.get("ignored")]
+    low = [d for d in tracked if d.get("needs_battery")]
+    offline = [d for d in tracked if d.get("unavailable")]
+    confirm = [d for d in tracked if d.get("suspected")]
+    buy: dict[str, int] = {}
+    for d in low:
+        key = d.get("type") or "unknown"
+        buy[key] = buy.get(key, 0) + 1
+    names = lambda items: sorted((d["name"] for d in items), key=str.casefold)  # noqa: E731
+    return {
+        "low": {"count": len(low), "devices": names(low), "buy": dict(sorted(buy.items()))},
+        "offline": {"count": len(offline), "devices": names(offline)},
+        "to_confirm": {"count": len(confirm), "devices": names(confirm)},
+    }

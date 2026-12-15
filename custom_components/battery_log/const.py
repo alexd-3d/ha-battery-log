@@ -37,7 +37,9 @@ CONF_LOW_THRESHOLD = "low_threshold"
 CONF_REPLACEMENT_JUMP = "replacement_jump"
 CONF_WARN_THRESHOLD = "warn_threshold"
 CONF_AUTOFILL_TYPES = "autofill_types"
+CONF_AUTO_DETECT = "auto_detect_history"
 
+DEFAULT_AUTO_DETECT = True
 DEFAULT_SHOW_IN_SIDEBAR = True
 DEFAULT_LOW_THRESHOLD = 20
 DEFAULT_REPLACEMENT_JUMP = 25
@@ -66,3 +68,4 @@ def signal_device(device_id: str) -> str:
 
 
 SIGNAL_TYPES_CHANGED = f"{DOMAIN}_types_changed"
+SIGNAL_PANEL = f"{DOMAIN}_panel"  # an open panel asks for a fresh snapshot

@@ -61,6 +61,13 @@ async def _read_rows(
     return normalize_rows(data.get(entity_id, []))
 
 
+async def read_last_level(hass: HomeAssistant, entity_id: str, now: float) -> float | None:
+    """The last level the recorder knows (for a sensor that is offline); None when there is none."""
+    start, _split = history_windows(now)
+    rows = await _read_rows(hass, entity_id, datetime.fromtimestamp(start, tz=timezone.utc), None, "day")
+    return rows[-1][1] if rows else None
+
+
 async def read_level_history(hass: HomeAssistant, entity_id: str, now: float) -> list[list[float]]:
     """Level history for the popup: daily points for the older part, hourly for the last 60 days."""
     start, split = history_windows(now)

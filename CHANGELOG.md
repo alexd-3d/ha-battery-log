@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.0
+
+- New: offline devices are easy to see. A device that reports no level is a lighter grey card with
+  a red **offline** badge and its **last known level**, and the header has a clickable **N offline**
+  counter next to **low** and **to confirm**.
+- Changed: a device that is offline with a low last known level still counts as low and is part of
+  **To buy**, at once. Before, offline devices dropped out of those numbers.
+- New: a narrow status stripe in the level colour (red, yellow, green, grey when offline) next to
+  the device name, on the phone and on a wide screen.
+- Changed: dates and times follow the HA profile: the date format (language, system, DMY, MDY, YMD or
+  your own pattern), the 12 or 24 hour clock and the time zone setting, not the browser's language.
+- New: the panel remembers the sort you chose and restores it on the next visit.
+- New: the detection of past replacements runs once by itself after the first setup (a notification
+  shows the result). It never overwrites anything and can be switched off in the options.
+- New: three summary sensors, **Batteries to replace**, **Offline battery devices** and
+  **Replacements to confirm**. The state is a count, the attributes list the devices (and what to
+  buy), so a dashboard can show a block only when something needs attention. README has an example.
+- Fixed: an already open panel is refreshed after the options are saved (the integration reload no
+  longer leaves it listening to the old data).
+- Docs: new screenshots (offline devices, level history), the old ones redone with the real mdi icons.
+
 ## 0.6.2
 
 - Fixed: the tooltip of the level chart no longer blinks when the pointer moves, and the values on
