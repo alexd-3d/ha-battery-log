@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Fixed: times ignored the 12 or 24 hour setting of the Home Assistant profile (the profile stores
+  "12" and "24", the panel looked for other words), so a 24 hour profile showed AM and PM.
+
 ## 0.7.0
 
 - New: offline devices are easy to see. A device that reports no level is a lighter grey card with

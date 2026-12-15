@@ -310,8 +310,8 @@ function formatNumericDate(date, locale, config, shortYear = false) {
 /** 12 or 24 hours: an explicit choice wins, otherwise what the language (or the device) uses. */
 function usesAmPm(locale) {
   const mode = locale?.time_format;
-  if (mode === "am_pm") return true;
-  if (mode === "twenty_four") return false;
+  if (mode === "12") return true;
+  if (mode === "24") return false;
   const language = mode === "system" ? undefined : locale?.language || undefined;
   return !!new Intl.DateTimeFormat(language, { hour: "numeric" }).resolvedOptions().hour12;
 }
