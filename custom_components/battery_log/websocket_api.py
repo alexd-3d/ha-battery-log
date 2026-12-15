@@ -100,6 +100,14 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
             lambda m, msg: m.async_set_type(msg["device_id"], msg["battery_type"]),
         ),
         _command(
+            {
+                vol.Required("type"): "battery_log/set_low_level",
+                **_DEVICE,
+                vol.Required("level"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1, max=100))),
+            },
+            lambda m, msg: m.async_set_low_threshold(msg["device_id"], msg["level"]),
+        ),
+        _command(
             {vol.Required("type"): "battery_log/add_type", vol.Required("battery_type"): _TYPE},
             lambda m, msg: m.async_add_type(msg["battery_type"]),
         ),

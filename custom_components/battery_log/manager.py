@@ -54,6 +54,7 @@ from .logic import (
     hint_returned,
     last_changed,
     needs_battery,
+    own_threshold,
     parse_iso,
     plan_import,
     plan_type_autofill,
@@ -106,6 +107,15 @@ class BatteryLogManager:
     @property
     def low_threshold(self) -> int:
         return int(self.entry.options.get(CONF_LOW_THRESHOLD, DEFAULT_LOW_THRESHOLD))
+
+    def own_low_threshold(self, device_id: str) -> int | None:
+        """The low level set for one device, None when it uses the general one."""
+        return own_threshold((self.store.get_device(device_id) or {}).get("low_threshold"))
+
+    def device_low_threshold(self, device_id: str) -> int:
+        """The low level of one device: its own when set, otherwise the general one."""
+        own = self.own_low_threshold(device_id)
+        return self.low_threshold if own is None else own
 
     @property
     def autofill_types(self) -> bool:
@@ -645,6 +655,20 @@ class BatteryLogManager:
             self._autofill_types()
 
     @callback
+    def async_set_low_threshold(self, device_id: str, value: int | None) -> None:
+        """Own low level of one device; None goes back to the general level."""
+        self._require_device(device_id)
+        if value is not None and own_threshold(value) is None:
+            raise HomeAssistantError("The low level must be from 1 to 100")
+        record = self.store.device(device_id)
+        if value is None:
+            record.pop("low_threshold", None)
+        else:
+            record["low_threshold"] = int(value)
+        self.store.async_schedule_save()
+        self._notify_device(device_id)
+
+    @callback
     def async_add_type(self, name: str) -> None:
         name = name.strip()
         if not name or len(name) > MAX_TYPE_LENGTH:
@@ -760,7 +784,8 @@ class BatteryLogManager:
             if device is None:
                 continue
             record = self.store.get_device(device_id) or {}
-            level, low, unavailable = self._level(source)
+            threshold = self.device_low_threshold(device_id)
+            level, low, unavailable = self._level(source, threshold)
             last_level = level if level is not None else record.get("last_level")
             area = area_reg.async_get_area(device.area_id) if device.area_id else None
             history = sorted_history(record.get("history", []))
@@ -775,7 +800,9 @@ class BatteryLogManager:
                     "low": low,
                     "unavailable": unavailable,
                     "last_level": last_level,
-                    "needs_battery": needs_battery(level, low, unavailable, last_level, self.low_threshold),
+                    "needs_battery": needs_battery(level, low, unavailable, last_level, threshold),
+                    "low_threshold": threshold,
+                    "own_low_threshold": self.own_low_threshold(device_id),
                     "type": record.get("type"),
                     "type_auto": bool(record.get("type_auto")),
                     "ignored": bool(record.get("ignored")),
@@ -811,7 +838,7 @@ class BatteryLogManager:
         """Counts for the summary sensors (tracked devices only)."""
         return summarize(self.snapshot()["devices"])
 
-    def _level(self, source: DeviceSource) -> tuple[float | None, bool | None, bool]:
+    def _level(self, source: DeviceSource, threshold: float | None = None) -> tuple[float | None, bool | None, bool]:
         """Return (level %, is_low, unavailable) from the source entities."""
         level: float | None = None
         low: bool | None = None
@@ -820,7 +847,7 @@ class BatteryLogManager:
             unavailable = state.state in ("unavailable", "unknown")
             level = to_float(state.state)
             if level is not None:
-                low = level <= self.low_threshold
+                low = level <= (self.low_threshold if threshold is None else threshold)
         if source.low_entity and (state := self.hass.states.get(source.low_entity)):
             if state.state in ("on", "off"):
                 unavailable = False if level is None else unavailable

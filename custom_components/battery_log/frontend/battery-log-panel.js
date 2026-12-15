@@ -26,6 +26,7 @@ const I18N = {
     hist_level: "Battery level", hist_low: "Low ({x}%)", hist_warn: "Warning ({x}%)", hist_changed: "Battery changed",
     hist_from: "From {a}, {span}", hist_capped: "Last 2 years ({span})", hist_detail: "hourly points for the last 60 days, daily before",
     stat_all_title: "Show all devices", stat_low_title: "Show only low batteries", stat_confirm_title: "Show only devices to confirm", buy_title: "Show low batteries of type {t}", stat_offline: " offline", stat_offline_title: "Show only devices that are offline", last_known: "last known {v} %",
+    btn_lowlevel: "Low level", btn_lowlevel_own: "Own low level: {v} %", dlg_low_title: "Low level: {name}", dlg_low_hint: "At or below this level the battery counts as low. Leave empty to use the general level ({v} %).", f_low: "Low level, %", low_use_general: "Use the general level", bad_level: "Enter a whole number from 1 to 100",
     cand_title: "Possible past replacements ({n})", cand_hint: "Found in the battery history. Add the ones that are right.",
     cand_add: "Add", cand_dismiss: "Dismiss", cand_dismiss_all: "Dismiss all", cand_levels: "{a}% to {b}%",
     cand_high: "likely", cand_medium: "uncertain", cand_gap: "after {n} days without data", pill_offline: "offline", type_ph: "— type —", none_opt: "— not set —", add_type_opt: "＋ Add new type…",
@@ -62,6 +63,7 @@ const I18N = {
     hist_level: "Рівень заряду", hist_low: "Низький ({x}%)", hist_warn: "Попередження ({x}%)", hist_changed: "Заміна батареї",
     hist_from: "Від {a}, {span}", hist_capped: "Останні 2 роки ({span})", hist_detail: "щогодини за останні 60 днів, раніше щодня",
     stat_all_title: "Показати всі пристрої", stat_low_title: "Показати лише розряджені", stat_confirm_title: "Показати лише ті, що чекають підтвердження", buy_title: "Показати розряджені типу {t}", stat_offline: " не в мережі", stat_offline_title: "Показати лише пристрої не в мережі", last_known: "останній відомий {v} %",
+    btn_lowlevel: "Низький рівень", btn_lowlevel_own: "Власний низький рівень: {v} %", dlg_low_title: "Низький рівень: {name}", dlg_low_hint: "Цей рівень і нижче: батарея вважається розрядженою. Залиште порожнім, щоб діяв загальний рівень ({v} %).", f_low: "Низький рівень, %", low_use_general: "Загальний рівень", bad_level: "Введіть ціле число від 1 до 100",
     cand_title: "Можливі минулі заміни ({n})", cand_hint: "Знайдено в історії рівня батареї. Додайте ті, що правильні.",
     cand_add: "Додати", cand_dismiss: "Відхилити", cand_dismiss_all: "Відхилити всі", cand_levels: "{a}% до {b}%",
     cand_high: "ймовірно", cand_medium: "невпевнено", cand_gap: "після {n} дн. без даних", pill_offline: "не в мережі", type_ph: "— тип —", none_opt: "— не вказано —", add_type_opt: "＋ Додати новий тип…",
@@ -191,7 +193,8 @@ dialog h2 .pill { vertical-align:middle; margin-left:6px; }
 .btn.primary { background:var(--primary-color); color:var(--text-primary-color, #fff); border-color:var(--primary-color); }
 .warnbtn { font:inherit; font-size:13px; cursor:pointer; border:0; border-radius:10px; padding:8px 12px; background:var(--warning-color, #ffa600); color:#000; text-align:left; }
 .warnbtn.small { padding:2px 10px; margin-left:8px; border-radius:12px; }
-.actions { display:flex; gap:8px; align-items:center; }
+.actions { display:flex; gap:8px; align-items:center; flex-wrap:nowrap; }
+td .actions .btn { white-space:nowrap; }
 .hist { margin:0; padding:0; list-style:none; display:grid; gap:12px; max-width:760px; }
 .hist li { display:grid; grid-template-columns:1fr auto; gap:0 8px; align-items:center; font-size:13px; }
 .hist .head { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; min-width:0; font-variant-numeric:tabular-nums; }
@@ -749,7 +752,7 @@ class BatteryLogPanel extends HTMLElement {
     const t1 = Math.max(points[points.length - 1][0], nowS);
     const x = (t) => L + ((t - t0) / (t1 - t0)) * pw;
     const y = (v) => T + (1 - Math.min(100, Math.max(0, v)) / 100) * ph;
-    const low = this._data?.low_threshold ?? 20;
+    const low = this._lowAt(d);
     const warn = this._data?.warn_threshold ?? 50;
     const cLine = "var(--primary-color, #03a9f4)";
     const cLow = "var(--error-color, #db4437)";
@@ -907,8 +910,13 @@ class BatteryLogPanel extends HTMLElement {
     return d.avg_lifetime_days ? `≈ ${this._t("months_short", { v: (d.avg_lifetime_days / 30.44).toFixed(1) })}` : null;
   }
 
+  /** The low level of one device: its own when set, otherwise the general one. */
+  _lowAt(d) {
+    return d?.low_threshold ?? this._data?.low_threshold ?? 20;
+  }
+
   _levelPill(d, clickable = true) {
-    const lowAt = this._data?.low_threshold ?? 20;
+    const lowAt = this._lowAt(d);
     const warnAt = this._data?.warn_threshold ?? 50;
     if (d.level !== null) {
       // fill by level: red low, yellow up to the warning level, green fine (levels are options of the integration)
@@ -928,6 +936,13 @@ class BatteryLogPanel extends HTMLElement {
     return h("span", { class: "pill off" }, "—");
   }
 
+  /** Icon button for the own low level; lit when the device has one. */
+  _lowBtn(d) {
+    const own = d.own_low_threshold;
+    const title = own === null || own === undefined ? this._t("btn_lowlevel") : this._t("btn_lowlevel_own", { v: own });
+    return this._ibtn("mdi:battery-alert-variant-outline", title, () => this._openLowLevel(d), own === null || own === undefined ? "" : "on");
+  }
+
   _typeSelect(d) {
     return h(
       "select",
@@ -944,7 +959,7 @@ class BatteryLogPanel extends HTMLElement {
 
   /** Colour of the status stripe: by level; offline devices by the last level they reported. */
   _tone(d) {
-    const lowAt = this._data?.low_threshold ?? 20;
+    const lowAt = this._lowAt(d);
     const warnAt = this._data?.warn_threshold ?? 50;
     if (d.needs_battery) return "low";
     if (d.unavailable || d.level === null || d.level === undefined) return "off";
@@ -989,7 +1004,7 @@ class BatteryLogPanel extends HTMLElement {
       h("td", {}, d.last_changed ? [this._fmtDate(d.last_changed), h("div", { class: "sub" }, this._daysAgo(d.last_changed))] : h("span", { class: "muted" }, this._t("never"))),
       h("td", {}, d.changes ? h("button", { class: "btn", "aria-expanded": String(open), onclick: () => this._toggleHistory(d.device_id) }, `${d.changes}`, this._icon("mdi:format-list-bulleted")) : h("span", { class: "muted" }, "0")),
       h("td", {}, this._avg(d) || h("span", { class: "muted" }, "—")),
-      h("td", {}, h("button", { class: "btn", onclick: () => this._openChange(d) }, this._icon("mdi:battery-sync"), this._t("btn_change")))
+      h("td", {}, h("div", { class: "actions" }, h("button", { class: "btn", onclick: () => this._openChange(d) }, this._icon("mdi:battery-sync"), this._t("btn_change")), this._lowBtn(d)))
     );
     const out = [tr];
     if (open && d.history.length) out.push(h("tr", { class: "histrow" }, h("td", { colspan: COLUMNS.length }, this._historyList(d))));
@@ -1011,7 +1026,7 @@ class BatteryLogPanel extends HTMLElement {
         "div",
         { class: "dev-foot" },
         h("div", { class: "sub" }, stats),
-        h("div", { class: "actions" }, d.changes ? this._ibtn("mdi:format-list-bulleted", this._t("btn_history"), () => this._toggleHistory(d.device_id), open ? "on" : "") : null, this._ibtn("mdi:battery-sync", this._t("btn_change"), () => this._openChange(d)))
+        h("div", { class: "actions" }, d.changes ? this._ibtn("mdi:format-list-bulleted", this._t("btn_history"), () => this._toggleHistory(d.device_id), open ? "on" : "") : null, this._lowBtn(d), this._ibtn("mdi:battery-sync", this._t("btn_change"), () => this._openChange(d)))
       ),
       open && d.history.length ? h("div", { class: "histbox" }, this._historyList(d)) : null
     );
@@ -1199,6 +1214,30 @@ class BatteryLogPanel extends HTMLElement {
           } }, this._t("not_replaced"))]
         : [],
       save: () => this._saveChange({ type: "battery_log/change", device_id: d.device_id }, f),
+    });
+  }
+
+  _openLowLevel(d) {
+    const general = this._data?.low_threshold ?? 20;
+    const own = d.own_low_threshold;
+    const input = h("input", { type: "number", min: 1, max: 100, step: 1, inputmode: "numeric", placeholder: String(general) });
+    input.value = own === null || own === undefined ? "" : String(own);
+    const set = async (level) => {
+      const e = await this._run({ type: "battery_log/set_low_level", device_id: d.device_id, level });
+      e ? this._alert(e) : this._dialog.close();
+    };
+    this._openDialog({
+      title: this._t("dlg_low_title", { name: d.name }),
+      hint: this._t("dlg_low_hint", { v: general }),
+      fields: [h("label", { class: "field" }, this._t("f_low"), input)],
+      extra: own === null || own === undefined ? [] : [h("button", { class: "btn", type: "button", onclick: () => set(null) }, this._t("low_use_general"))],
+      save: async () => {
+        const text = input.value.trim();
+        if (!text) return this._run({ type: "battery_log/set_low_level", device_id: d.device_id, level: null });
+        const n = Number(text);
+        if (!Number.isInteger(n) || n < 1 || n > 100) return this._t("bad_level");
+        return this._run({ type: "battery_log/set_low_level", device_id: d.device_id, level: n });
+      },
     });
   }
 

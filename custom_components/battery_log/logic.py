@@ -362,6 +362,13 @@ def merge_history(old_daily: list[tuple[float, float]], recent_hourly: list[tupl
 # ---------------------------------------------------------------- offline devices and summary
 
 
+def own_threshold(value: object) -> int | None:
+    """A per-device low level from storage or a request: a whole number 1..100, else None (use the general level)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value):
+        return None
+    return int(value) if 1 <= value <= 100 else None
+
+
 def needs_battery(
     level: float | None,
     low: bool | None,

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0
+
+- New (BAT-031): an own low level for each device. The battery-alert button next to **Change battery**
+  opens a dialog (1 to 100 %, empty or **Use the general level** goes back to the general level from the
+  options). The own level drives the red colour, the stripe, the level chart line, the **low** count,
+  **To buy**, the "offline with a low last level" rule and the summary sensors of that device. A lit
+  button marks a device with its own level.
+- New: websocket command `battery_log/set_low_level` (admin only), the panel data carries `low_threshold`
+  and `own_low_threshold` for each device.
+
 ## 0.7.2
 
 - New: the panel opens already filtered from a link: `/battery-log?status=low`, `unavailable` (offline), `suspected` (to confirm) or `never` (no change logged). Use it as the tap action of a dashboard card.

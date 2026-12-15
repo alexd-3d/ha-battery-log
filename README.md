@@ -29,6 +29,7 @@ devices by itself.
 </p>
 
 <p>
+  <img src="images/low-level.png" width="250" alt="Setting a low level for one device">
   <img src="images/mobile-offline.png" width="250" alt="Offline devices: grey card, red offline badge and the last known level">
   <img src="images/chart-popup.png" width="250" alt="Battery level over time with the replacements marked">
 </p>
@@ -61,6 +62,10 @@ the tracked and ignored devices screen, the offline devices, the level history.<
   card with a red **offline** badge and its **last known level**; the header counts them
   (**2 offline**, click to filter). A device that went offline with a low last known level still
   counts as low and is in the **To buy** list, so a dead battery does not drop out of the summary.
+- **Own low level per device.** Some batteries should be swapped earlier than others (a lock or a
+  smoke alarm at 40 %, a remote at 10 %). The battery-alert button of a device sets its own low level;
+  it then drives that device's red colour, the **low** count, **To buy** and the summary sensors. Empty
+  means the general level from the options. A lit button marks a device with its own level.
 - **Status stripe.** A narrow bar in the colour of the level (red, yellow, green, grey when offline)
   stands next to the device name, on the phone and on a wide screen.
 - **Level history.** Click a level badge to see the battery level over time, from the
@@ -134,6 +139,8 @@ Wi-Fi, ...) should work, but only Zigbee2MQTT has been checked.
 - Click a row (or its list icon) to open the history of replacements. Click a level
   badge to see the battery level over time. A red border on a badge means that the device
   itself reports a low battery although its level is above the low level.
+- The battery-alert button next to **Change battery** sets a low level for that one device (1 to 100 %).
+  Clear the field, or press **Use the general level**, to go back to the general level.
 - Click the numbers above the table to filter: **low**, **to confirm**, or a type under
   **To buy**. Click again to clear; the first number clears all filters.
 - The sort you choose is remembered in this browser and restored on the next visit.
@@ -149,7 +156,7 @@ Settings, Devices & services, Battery Log, **Configure**:
 | Option | Default | Meaning |
 |---|---|---|
 | Show in sidebar | on | The panel stays reachable from the integration page when off. |
-| Low level (red) | 20% | At or below: red, counted in "to buy". A device that reports low by itself while above this level keeps its colour, gets a red border and is counted too. |
+| Low level (red) | 20% | The general level. At or below: red, counted in "to buy". Any device can have its own level in the panel, which replaces this one for that device. A device that reports low by itself while above this level keeps its colour, gets a red border and is counted too. |
 | Warning level (yellow) | 50% | Above low and up to this value: yellow, higher is green. |
 | Auto-fill battery type for the same model | on | Fill the type from devices of the same manufacturer and model (also for new devices). |
 | Find past replacements once after the first setup | on | Runs the past-replacement detection one time, shortly after Home Assistant starts, when it has never been run. Nothing is overwritten and a notification shows the result. Switch it off to keep control; you can still start it from **Configure**. |
@@ -289,7 +296,7 @@ A yellow question mark means "partly, or the pages I read did not say". It does 
 | | **Battery Log** | [Battery Notes](https://github.com/andrew-codechimp/HA-Battery-Notes) | [Device Sentinel](https://github.com/TheThinkingHome/device_sentinel) | [BatteryBrain](https://github.com/larsbaum/battery_brain) | [Battery Status Manager](https://github.com/OleSint/ha-battery-status-manager) |
 |---|---|---|---|---|---|
 | **Purpose** | <sub>Battery type and replacement log</sub> | <sub>Battery type, last replaced, low and not-reported tracking</sub> | <sub>Frozen devices, battery and signal health</sub> | <sub>Learns discharge behaviour per device</sub> | <sub>Low-battery and fast-drain notifications</sub> |
-| **Version (latest release)** | <sub>0.7.2</sub> | <sub>3.8.1 (3.9.0 pre-release)</sub> | <sub>0.30.5 (pre-release)</sub> | <sub>1.0.2</sub> | <sub>1.2.0</sub> |
+| **Version (latest release)** | <sub>0.8.0</sub> | <sub>3.8.1 (3.9.0 pre-release)</sub> | <sub>0.30.5 (pre-release)</sub> | <sub>1.0.2</sub> | <sub>1.2.0</sub> |
 | **Last updated (latest release)** | <sub>24 Nov 2026</sub> | <sub>30 Oct 2026 (pre-release 14 Nov)</sub> | <sub>23 Nov 2026 (pre-release)</sub> | <sub>12 Nov 2026</sub> | <sub>7 Oct 2026</sub> |
 | **Finds devices on its own** | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-yes.svg" width="18" height="18" alt="yes"><br><sub>From the registries, no per-device step</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-maybe.svg" width="18" height="18" alt="partly or not documented"><br><sub>Library match, then each device is added from a discovery card or manually</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-yes.svg" width="18" height="18" alt="yes"><br><sub>Learns devices automatically</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-yes.svg" width="18" height="18" alt="yes"><br><sub>Automatic</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-yes.svg" width="18" height="18" alt="yes"><br><sub>All battery entities, scope chosen in setup</sub> |
 | **Battery type** | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-yes.svg" width="18" height="18" alt="yes"><br><sub>Your own list, 9 predefined</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-yes.svg" width="18" height="18" alt="yes"><br><sub>Community library plus manual entry</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-maybe.svg" width="18" height="18" alt="partly or not documented"><br><sub>Not documented</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-maybe.svg" width="18" height="18" alt="partly or not documented"><br><sub>Not documented</sub> | <img src="https://raw.githubusercontent.com/alexd-3d/ha-battery-log/main/images/mark-no.svg" width="18" height="18" alt="no"> |
