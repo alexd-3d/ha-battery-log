@@ -342,7 +342,10 @@ class BatteryLogPanel extends HTMLElement {
       this._renderStatic();
       if (this._data) this._renderAll();
     }
-    if (first) this._loadSort();
+    if (first) {
+      this._loadSort();
+      this._loadUrlFilter();
+    }
     if (first && this.isConnected) this._subscribe();
   }
 
@@ -358,6 +361,16 @@ class BatteryLogPanel extends HTMLElement {
       if (saved && keys.has(saved.key) && (saved.dir === 1 || saved.dir === -1)) this._sort = { key: saved.key, dir: saved.dir };
     } catch (_) {
       /* storage blocked or damaged: keep the default */
+    }
+  }
+
+  /** A link such as /battery-log?status=low opens the panel already filtered (dashboard shortcuts). */
+  _loadUrlFilter() {
+    try {
+      const status = new URLSearchParams(location.search).get("status");
+      if (["low", "unavailable", "suspected", "never"].includes(status)) this._filter = { ...this._filter, status };
+    } catch (_) {
+      /* no location (tests): no filter */
     }
   }
 

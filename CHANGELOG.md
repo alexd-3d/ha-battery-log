@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2
+
+- New: the panel opens already filtered from a link: `/battery-log?status=low`, `unavailable` (offline), `suspected` (to confirm) or `never` (no change logged). Use it as the tap action of a dashboard card.
+
 ## 0.7.1
 
 - Fixed: times ignored the 12 or 24 hour setting of the Home Assistant profile (the profile stores
